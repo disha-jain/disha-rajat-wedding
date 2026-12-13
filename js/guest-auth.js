@@ -1,6 +1,10 @@
-/* Shared guest auth: invite code or name lookup, unlock gating, per-guest tabs.
+/* Shared guest auth: name lookup, unlock gating, per-guest tabs.
    Mirrors the flow from the reference site: no tabs until unlocked.
-   Stores invite in localStorage so families stay signed in on their device. */
+   Stores the family code in localStorage so families stay signed in
+   on their device. Invite-code login was removed 2026-12-03 (no invite
+   codes are issued anymore) — sign-in is by name only. The family code
+   is still the family's identifier in Firestore and is still used to
+   restore an already-signed-in session; it is no longer a way to sign in. */
 
 (function () {
   const FALLBACK_DB = [
@@ -41,11 +45,12 @@
     } catch (e) { return false; }
   }
 
-  // --- Single-family cache (optimized) ---
-  // A successful invite-code lookup used to be discarded, so the next tab
-  // could only restore from the full guest list (which may never have
-  // downloaded). Cache just that family, keyed by code, so code logins
-  // restore instantly without overwriting the full list.
+  // --- Single-family cache ---
+  // A returning guest's session restores from the stored family code
+  // using the local guest list — but that list may not have downloaded
+  // yet. Cache just that family, keyed by code, so the restore works
+  // instantly without overwriting the full list. findFamilyByCode()
+  // populates the cache whenever it finds the family in the list.
   const _familyCacheKey = 'wedding_family_cache_v1';
   function getCachedFamily(code) {
     const q = normalize(code).toUpperCase();
@@ -81,11 +86,17 @@
     return (s || '').trim().toLowerCase();
   }
 
+  // Local-only lookup by stored family code. Used to restore an
+  // already-signed-in session and to verify the signed-in family on
+  // home.html — NOT a login method (invite-code login was removed;
+  // sign-in is by name only, via findFamilyByName / findFamilyByNameLive).
   function findFamilyByCode(code) {
     const q = normalize(code).toUpperCase();
     if (!q) return null;
     const db = getGuestDatabase();
-    return db.find(f => (f.family_code || '').toUpperCase() === q) || getCachedFamily(q);
+    const found = db.find(f => (f.family_code || '').toUpperCase() === q);
+    if (found) cacheFamily(found);
+    return found || getCachedFamily(q);
   }
 
   function findFamilyByName(first, last) {
@@ -117,8 +128,8 @@
     _safeSet('session', 'family_name', family.family_name);
     _safeSet('session', 'guest_tags', JSON.stringify(tags));
     // Track the individual when known (name login), so person-level
-    // features can tell family members apart. Code / ?invite= logins
-    // leave this blank — the individual is unknown there.
+    // features can tell family members apart. Sessions from before
+    // name-only sign-in leave this blank — the individual is unknown there.
     if (member && member.first_name && member.last_name) {
       _safeSet('session', 'guest_first_name', member.first_name);
       _safeSet('session', 'guest_last_name', member.last_name);
@@ -178,30 +189,16 @@
   }
 
   // Call on protected pages: redirects to index.html if not unlocked.
-  // Optimized: (a) an invite link is never dropped — a stale local cache
-  // now forwards the code to the gate for a live check instead of falling
-  // through to a gate redirect that loses it; (b) a new tab restores the
-  // session from the stored code instead of bouncing to the gate;
-  // (c) the redirect back preserves the page AND anchor (e.g. home.html#rsvp).
+  // A new tab restores the session from the stored family code instead
+  // of bouncing to the gate; the redirect back preserves the page AND
+  // anchor (e.g. home.html#rsvp). Invite links (?invite=) are ignored:
+  // invite-code login was removed, so guests sign in by name on the gate.
   function requireUnlock(returnTo) {
     const target = returnTo || currentReturnTo();
-    const params = new URLSearchParams(location.search);
-    if (params.has('invite')) {
-      const code = params.get('invite').trim().toUpperCase();
-      const fam = findFamilyByCode(code);
-      if (fam) {
-        signInFamily(fam);
-        history.replaceState(null, '', location.pathname + location.hash);
-        return true;
-      }
-      window.location.href = 'index.html?invite=' + encodeURIComponent(code) +
-        '&next=' + encodeURIComponent(target);
-      return false;
-    }
 
-    // Restore session in this tab from the stored code (new tab, browser
-    // restart, or a session that was lost). This is what makes the
-    // persistent unlock in signInFamily() actually work.
+    // Restore session in this tab from the stored family code (new tab,
+    // browser restart, or a session that was lost). This is what makes
+    // the persistent unlock in signInFamily() actually work.
     if (!_safeGet('session', 'site_unlocked')) {
       const code = getStoredCode();
       if (code) {
@@ -209,8 +206,8 @@
         if (fam) signInFamily(fam);
       }
       if (!_safeGet('session', 'site_unlocked')) {
-        // No local match: let the gate do the live lookup (it preserves
-        // the stored code and the return target).
+        // No local match: let the gate show the name form (it preserves
+        // the return target via ?next=).
         window.location.href = 'index.html?next=' + encodeURIComponent(target);
         return false;
       }
@@ -314,7 +311,7 @@
 
   // Live lookups: ask Firestore directly, at the moment of the request,
   // instead of trusting a local download that may never have completed.
-  // Used by the invite gate, where a stale or missing local list turns
+  // Used by the name gate, where a stale or missing local list turns
   // real guests away with a bogus "not found".
   // - Resolves with the match when Firestore confirms one (for name
   //   lookups, the same family object / {ambiguous} shape findFamilyByName
@@ -332,24 +329,6 @@
       promise,
       new Promise((_, reject) => setTimeout(() => reject(new Error('live-timeout')), 30000))
     ]);
-  }
-
-  // Invite code: a single-document query — Firestore returns just the
-  // one matching family, so this is fast even on a slow connection.
-  async function findFamilyByCodeLive(code) {
-    const q = normalize(code).toUpperCase();
-    if (!q) return null;
-    if (typeof db === 'undefined' || db === null) throw new Error('no-firestore');
-    const snap = await liveQuery(
-      db.collection('families').where('family_code', '==', q).limit(1).get()
-    );
-    let found = null;
-    snap.forEach(doc => {
-      const f = doc.data();
-      if (f && f.family_code && !found) found = f;
-    });
-    if (found) cacheFamily(found);
-    return found;
   }
 
   // Name: guests are nested inside family documents, so Firestore can't
@@ -376,7 +355,7 @@
 
   window.GuestAuth = {
     getGuestDatabase, findFamilyByCode, findFamilyByName, findFamilyMember,
-    findFamilyByCodeLive, findFamilyByNameLive,
+    findFamilyByNameLive,
     signInFamily, signOut, isUnlocked, isSessionUnlocked, getStoredCode, storageAvailable,
     requireUnlock, renderNav, ensureGuestDatabase
   };

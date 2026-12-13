@@ -45,26 +45,6 @@
   line-height: 1.6;
 }
 
-.invite-divider {
-  text-align: center;
-  color: var(--smoke);
-  margin: 18px 0;
-  font-size: 0.78rem;
-  letter-spacing: 3px;
-  text-transform: uppercase;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.invite-divider::before,
-.invite-divider::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--line);
-}
-
 .invite-row { display: flex; gap: 10px; }
 .invite-row .form-group { flex: 1; }
 
