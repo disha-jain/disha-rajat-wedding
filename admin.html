@@ -1438,6 +1438,17 @@
           let rowsParsed = 0;
           const noCodeLines = [];
           const shortLines = [];
+          // Duplicate-guest detection. An exact duplicate row (same family
+          // code + same name) is skipped, keeping the first occurrence —
+          // importing it would show the guest twice in the RSVP form and
+          // make their name sign-in ambiguous. The same name in different
+          // families, or the same email on different rows, is flagged in
+          // the status below but still imported: it can be two real
+          // people, so the admin decides after fixing the sheet.
+          const seenInFamily = new Map(); // "code|name" -> first line
+          const nameRows = new Map();     // name -> [{ code, line, email }]
+          const emailRows = new Map();    // email -> [{ code, line, name }]
+          const dupLines = [];
 
           for (let i = 1; i < lines.length; i++) {
             const line = lines[i].trim();
@@ -1459,6 +1470,21 @@
             const phone = cols[7] || '';
 
             const tagsArr = rawTags ? rawTags.split(/[;,]/).map(t => t.trim()) : [];
+
+            const displayName = `${firstName} ${lastName}`.trim().replace(/\s+/g, ' ');
+            const nameKey = displayName.toLowerCase();
+            const emailKey = email.trim().toLowerCase();
+            if (nameKey) {
+              const inFamilyKey = `${code}|${nameKey}`;
+              if (seenInFamily.has(inFamilyKey)) { dupLines.push(i + 1); continue; }
+              seenInFamily.set(inFamilyKey, i + 1);
+              if (!nameRows.has(nameKey)) nameRows.set(nameKey, { displayName, rows: [] });
+              nameRows.get(nameKey).rows.push({ code, line: i + 1, emailKey });
+            }
+            if (emailKey) {
+              if (!emailRows.has(emailKey)) emailRows.set(emailKey, []);
+              emailRows.get(emailKey).push({ code, line: i + 1, displayName, nameKey });
+            }
 
             if (!familyMap[code]) {
               familyMap[code] = {
@@ -1491,17 +1517,42 @@
             });
           }
 
-          const skippedCount = noCodeLines.length + shortLines.length;
-          if (skippedCount) {
-            const reasons = [];
-            if (noCodeLines.length) reasons.push(`blank family code on line${noCodeLines.length > 1 ? 's' : ''} ${noCodeLines.join(', ')}`);
-            if (shortLines.length) reasons.push(`too few columns on line${shortLines.length > 1 ? 's' : ''} ${shortLines.join(', ')}`);
-            statusEl.style.color = "#f0a840";
-            statusEl.innerText = `Imported ${rowsParsed} guests in ${newFamilies.length} families. Skipped ${skippedCount} row${skippedCount > 1 ? 's' : ''} (${reasons.join('; ')}) — every guest row needs a family code. Fix those rows and re-upload to include them.`;
-          } else {
-            statusEl.style.color = "#51cf66";
-            statusEl.innerText = `Successfully imported ${rowsParsed} guests in ${newFamilies.length} families!`;
+          // Possible duplicates that were still imported (see above):
+          // the same name in more than one family, or one email shared
+          // by different guests. Name sign-in is ambiguous for the
+          // former, so these need a human look at the sheet.
+          const dupFlags = [];
+          nameRows.forEach(({ displayName, rows }) => {
+            const codes = [...new Set(rows.map(r => r.code))];
+            if (codes.length < 2) return;
+            const where = rows.map(r => `${r.code} (line ${r.line})`).join(', ');
+            const emails = new Set(rows.map(r => r.emailKey).filter(Boolean));
+            const sameEmail = emails.size === 1 && rows.every(r => r.emailKey);
+            dupFlags.push(`${displayName} appears in ${where}${sameEmail ? ' with the same email' : ''}`);
+          });
+          emailRows.forEach((rows, emailKey) => {
+            if (rows.length < 2) return;
+            // Same name + same email across families is already flagged
+            // above; only add the email flag when the guests differ.
+            if (new Set(rows.map(r => r.nameKey)).size < 2) return;
+            const who = rows.map(r => `${r.displayName || 'unnamed guest'} in ${r.code} (line ${r.line})`).join(', ');
+            dupFlags.push(`email ${emailKey} is used by ${who}`);
+          });
+
+          const skippedCount = noCodeLines.length + shortLines.length + dupLines.length;
+          const reasons = [];
+          if (noCodeLines.length) reasons.push(`blank family code on line${noCodeLines.length > 1 ? 's' : ''} ${noCodeLines.join(', ')}`);
+          if (shortLines.length) reasons.push(`too few columns on line${shortLines.length > 1 ? 's' : ''} ${shortLines.join(', ')}`);
+          if (dupLines.length) reasons.push(`duplicate guest row${dupLines.length > 1 ? 's' : ''} on line${dupLines.length > 1 ? 's' : ''} ${dupLines.join(', ')} (kept the first occurrence)`);
+          let status = skippedCount
+            ? `Imported ${rowsParsed} guests in ${newFamilies.length} families. Skipped ${skippedCount} row${skippedCount > 1 ? 's' : ''} (${reasons.join('; ')}). Fix those rows and re-upload to include them.`
+            : `Successfully imported ${rowsParsed} guests in ${newFamilies.length} families!`;
+          if (dupFlags.length) {
+            const shown = dupFlags.slice(0, 10);
+            status += `\n⚠ Possible duplicate guests (imported as-is — please check): ${shown.join('; ')}${dupFlags.length > shown.length ? `; and ${dupFlags.length - shown.length} more` : ''}. If these are the same person, fix the sheet and re-upload.`;
           }
+          statusEl.style.color = (skippedCount || dupFlags.length) ? "#f0a840" : "#51cf66";
+          statusEl.innerText = status;
           loadDashboardData();
         } catch (err) {
           statusEl.style.color = "#ff6b6b";
