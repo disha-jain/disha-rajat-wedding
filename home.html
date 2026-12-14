@@ -22,7 +22,7 @@
 </head>
 <body>
   <script src="js/guest-auth.js?v=20261203a"></script>
-  <script src="js/events.js?v=20261126a"></script>
+  <script src="js/events.js?v=20261213a"></script>
   <script>
     if (!window.GuestAuth.requireUnlock()) { // target defaults to this page + #anchor inside requireUnlock()
       // redirecting to index.html
@@ -941,7 +941,7 @@ function updateCountdown() {
     }
 
     // Which deadline applies to this guest: US-only guests (us-guest
-    // without india-guest) get RSVP_DEADLINE_US_ONLY (Feb 1); everyone
+    // without india-guest) get RSVP_DEADLINE_US_ONLY (Jan 31); everyone
     // else gets RSVP_DEADLINE (Jan 2). Both dates live in events.js.
     function deadlineForTags(tags) {
       try {
@@ -1318,7 +1318,7 @@ async function initRsvpWhenReady() {
   // The deadline depends only on the guest's tags (already in session), so
   // render it immediately — initRsvp() re-renders it later, but if the
   // family lookup below fails, a US-only guest must not be left with the
-  // default January 2 date instead of their February 1 deadline.
+  // default January 2 date instead of their January 31 deadline.
   renderRsvpDeadline();
   const memberList = document.getElementById('member-list');
   if (memberList) memberList.innerHTML = '<p class="limit-note">Loading your party…</p>';
