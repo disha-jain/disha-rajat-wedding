@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="styles.css?v=20261101a">
   <link rel="stylesheet" href="css/home.css?v=20261101a">
   <link rel="stylesheet" href="css/schedule.css?v=20261102a">
-  <link rel="stylesheet" href="css/rsvp.css?v=20261127a">
+  <link rel="stylesheet" href="css/rsvp.css?v=20261214a">
   <link rel="stylesheet" href="css/travel.css?v=20261030b">
 
 </head>
@@ -706,7 +706,6 @@ function updateCountdown() {
 
       // members
       document.getElementById('member-list').innerHTML =
-        `<div class="party-family-code">Party code: <strong>${esc(family.family_code)}</strong></div>` +
         family.members.map(m => `
           <label class="checkbox-pill" style="cursor:default;">
             <span class="checkbox-icon" style="visibility:hidden;"></span>
