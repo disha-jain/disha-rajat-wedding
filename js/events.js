@@ -239,9 +239,9 @@ const WEDDING_EVENTS = [
 const RSVP_DEADLINE = '2027-01-02';
 
 /* US-only guests (invited to the Virginia reception but not to India) get
-   a later deadline: February 1. deadlineForTags() in home.html picks the
+   a later deadline: January 31. deadlineForTags() in home.html picks the
    right one per guest. */
-const RSVP_DEADLINE_US_ONLY = '2027-02-01';
+const RSVP_DEADLINE_US_ONLY = '2027-01-31';
 
 /* Render an event's color palette as a row of small swatches.
    Used after the dress-code line wherever events are listed. */
