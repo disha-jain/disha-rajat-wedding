@@ -14,7 +14,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Montserrat:wght@300;400;500&display=swap" rel="stylesheet">
   
   <link rel="stylesheet" href="styles.css?v=20261101a">
-  <link rel="stylesheet" href="css/admin.css?v=20261127a">
+  <link rel="stylesheet" href="css/admin.css?v=20261221a">
 
   <!-- Firebase SDKs -->
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
@@ -493,13 +493,15 @@
         const recs = rsvps.filter(r => r.event_id === ev.id);
         counts.set(ev.id, {
           att: recs.filter(r => r.status === 'attending').length,
-          dec: recs.filter(r => r.status !== 'attending').length,
+          may: recs.filter(r => r.status === 'maybe').length,
+          dec: recs.filter(r => r.status === 'declining').length,
         });
       });
       const ev = events.find(e => e.id === byEventSelectedId);
       const recs = rsvps.filter(r => r.event_id === ev.id);
       const att = recs.filter(r => r.status === 'attending');
-      const dec = recs.filter(r => r.status !== 'attending');
+      const may = recs.filter(r => r.status === 'maybe');
+      const dec = recs.filter(r => r.status === 'declining');
       const pendingFams = families.filter(f => !respondedFams.has(f.family_code) && eventInvitesFamily(ev, familyTagSet(f)));
       const pendingCount = pendingFams.reduce((n, f) => n + ((f.members || []).length), 0);
       const when = [ev.dateLabel, ev.time].filter(Boolean).join(' · ');
@@ -513,6 +515,7 @@
           ${when ? `<span class="rsvp-event-when">${esc(when)}</span>` : ''}
           <span class="rsvp-event-counts">
             <span class="count-yes">${att.length} attending</span>
+            <span class="count-maybe">${may.length} maybe</span>
             <span class="count-no">${dec.length} declining</span>
             <span class="count-pending">${pendingCount} awaiting</span>
           </span>
@@ -520,6 +523,9 @@
         ${att.length
           ? `<ul class="rsvp-name-list">${att.map(r => rsvpNameRow(r, 'attending', famSide)).join('')}</ul>`
           : '<p style="font-size:0.85rem;color:var(--taupe);">No confirmed guests yet.</p>'}
+        ${may.length
+          ? `<p style="font-size:0.74rem;color:var(--taupe);margin:12px 0 4px;letter-spacing:1px;text-transform:uppercase;">Maybe (${may.length})</p><ul class="rsvp-name-list">${may.map(r => rsvpNameRow(r, 'maybe', famSide)).join('')}</ul>`
+          : ''}
         ${dec.length
           ? `<p style="font-size:0.74rem;color:var(--taupe);margin:12px 0 4px;letter-spacing:1px;text-transform:uppercase;">Declining (${dec.length})</p><ul class="rsvp-name-list">${dec.map(r => rsvpNameRow(r, 'declining', famSide)).join('')}</ul>`
           : ''}
@@ -587,7 +593,11 @@
           if (!eventInvitesFamily(ev, tags)) { html += `<td><span class="cell-na">—</span></td>`; return; }
           if (!responded) { html += `<td><span class="cell-pending">···</span></td>`; return; }
           const att = recs.filter(r => r.event_id === ev.id && r.status === 'attending').length;
-          html += att > 0 ? `<td><span class="cell-yes">${att} ✓</span></td>` : `<td><span class="cell-no">✗</span></td>`;
+          const may = recs.filter(r => r.event_id === ev.id && r.status === 'maybe').length;
+          const parts = [];
+          if (att > 0) parts.push(`<span class="cell-yes">${att} ✓</span>`);
+          if (may > 0) parts.push(`<span class="cell-maybe">${may} ?</span>`);
+          html += parts.length ? `<td>${parts.join(' · ')}</td>` : `<td><span class="cell-no">✗</span></td>`;
         });
         html += `<td>${responded ? '<span class="status-badge attending">Responded</span>' : '<span class="status-badge pending">Pending</span>'}</td></tr>`;
       });
@@ -630,7 +640,7 @@
       people.forEach(p => {
         recs.forEach(r => {
           if ((r.guest_name || '').trim().toLowerCase() === p.name.toLowerCase() &&
-              (r.status === 'attending' || r.status === 'declining')) {
+              (r.status === 'attending' || r.status === 'maybe' || r.status === 'declining')) {
             p.choices[r.event_id] = r.status;
           }
         });
@@ -660,6 +670,7 @@
               <span class="rsvp-edit-event-title">${esc(shortEventTitle(e.title))}</span>
               <span class="rsvp-edit-toggle">
                 <button type="button" class="${c === 'attending' ? 'on-attending' : ''}" data-pi="${pi}" data-ev="${esc(e.id)}" data-val="attending">Attending</button>
+                <button type="button" class="${c === 'maybe' ? 'on-maybe' : ''}" data-pi="${pi}" data-ev="${esc(e.id)}" data-val="maybe">Maybe</button>
                 <button type="button" class="${c === 'declining' ? 'on-declining' : ''}" data-pi="${pi}" data-ev="${esc(e.id)}" data-val="declining">Not attending</button>
               </span>
             </div>`;
@@ -772,8 +783,9 @@
           </select>
           <select id="rsvp-filter-status" aria-label="Filter by status"
             onchange="rsvpTabFilters.status=this.value; renderRsvpAllRows(getStoredRSVPs())">
-            <option value="all"${rsvpTabFilters.status === 'all' ? ' selected' : ''}>Attending + declining</option>
+            <option value="all"${rsvpTabFilters.status === 'all' ? ' selected' : ''}>All responses</option>
             <option value="attending"${rsvpTabFilters.status === 'attending' ? ' selected' : ''}>Attending only</option>
+            <option value="maybe"${rsvpTabFilters.status === 'maybe' ? ' selected' : ''}>Maybe only</option>
             <option value="declining"${rsvpTabFilters.status === 'declining' ? ' selected' : ''}>Declining only</option>
             <option value="awaiting"${rsvpTabFilters.status === 'awaiting' ? ' selected' : ''}>Awaiting response</option>
           </select>
@@ -859,7 +871,7 @@
           <td>${esc(r.family_name || '')} <span style="color:var(--taupe);font-size:0.74rem;">${esc(r.family_code || '')}</span></td>
           <td><span class="side-badge">${sideLabel(famSide.get(r.family_code) || 'neither')}</span></td>
           <td>${esc(r.event_title || r.event_id)}</td>
-          <td><span class="status-badge ${r.status === 'attending' ? 'attending' : 'declining'}">${esc(r.status)}</span></td>
+          <td><span class="status-badge ${['attending', 'maybe', 'declining'].includes(r.status) ? r.status : 'declining'}">${esc(r.status)}</span></td>
           <td>${r.guest_type === 'plus-one' ? '<span class="plusone-badge">+1</span>' : esc(r.guest_type || 'guest')}</td>
           <td style="white-space:nowrap;font-size:0.8rem;">${esc(r.phone || '')}</td>
           <td style="font-size:0.8rem;max-width:220px;">${dietCell(r.dietary_notes)}</td>
