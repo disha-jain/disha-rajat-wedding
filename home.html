@@ -492,7 +492,7 @@
     <div id="rsvp-body">
       <div class="section-card" id="party-card">
         <h3>Your party</h3>
-        <p class="limit-note">Choose Attending or Not attending for each person at each event below.</p>
+        <p class="limit-note">Choose Attending or Not attending for each person at each event below. Not sure about an event yet? Leave it blank and come back to answer it later — you can submit now for the events you do know about.</p>
         <div id="member-list"></div>
       </div>
 
@@ -539,7 +539,7 @@
 
     <div id="rsvp-success">
       <div class="big">Thank you!</div>
-      <p style="color:var(--taupe);">Your RSVP has been saved.<br>We can't wait to celebrate with you!</p>
+      <p id="rsvp-success-note" style="color:var(--taupe);">Your RSVP has been saved.<br>We can't wait to celebrate with you!</p>
       <div class="submit-wrap" id="edit-rsvp-wrap" style="display:none;margin-top:16px;">
         <button class="btn-gold-outline" type="button" onclick="editRsvp()">Edit RSVP</button>
       </div>
@@ -667,6 +667,7 @@ function updateCountdown() {
     let additional = [];          // [{id, first, last}]
     let attendance = {};          // {eventId: {personKey: 'attending' | 'declining'}}
     let missingChoices = new Set(); // 'eventId|personKey' rows still needing a choice
+    let previouslyAnsweredEvents = new Set(); // events with a saved RSVP when the form loaded
     let phones = {};              // {personKey: phone string}
     let plusOneLimit = 0;
     let extraSeq = 0;
@@ -899,6 +900,7 @@ function updateCountdown() {
             <div class="quick-links">
               <button type="button" class="link-btn" data-all="1" data-event="${esc(e.id)}">Everyone attending</button>
               <button type="button" class="link-btn" data-all="0" data-event="${esc(e.id)}">Everyone declining</button>
+              <button type="button" class="link-btn" data-clear="1" data-event="${esc(e.id)}">Answer later</button>
             </div>
             ${rows || '<p class="limit-note">Add guests above to RSVP for them.</p>'}
           </div>`;
@@ -915,6 +917,14 @@ function updateCountdown() {
       });
       wrap.querySelectorAll('.link-btn').forEach(btn => {
         btn.addEventListener('click', () => {
+          if (btn.dataset.clear === '1') {
+            // Leave this event unanswered for now — it can be submitted
+            // later, separately from the events answered today.
+            delete attendance[btn.dataset.event];
+            partyKeys().forEach(k => missingChoices.delete(btn.dataset.event + '|' + k));
+            renderEvents();
+            return;
+          }
           const val = btn.dataset.all === '1' ? 'attending' : 'declining';
           attendance[btn.dataset.event] = attendance[btn.dataset.event] || {};
           partyKeys().forEach(k => {
@@ -1070,6 +1080,14 @@ function updateCountdown() {
         renderEvents();
         return;
       }
+      // Remember which events already have a saved answer: on submit, an
+      // event left blank that was answered before was deliberately
+      // cleared ("Answer later"), so its saved records are removed —
+      // while records for events simply not submitted this time (e.g.
+      // answering the wedding now, the reception later) are never touched.
+      previouslyAnsweredEvents = new Set(
+        recs.filter(r => r.status === 'attending' || r.status === 'declining').map(r => r.event_id)
+      );
       try {
         const state = rsvpStateFromRecords(recs);
         const keyMap = new Map();
@@ -1118,26 +1136,38 @@ function updateCountdown() {
       const keys = [...family.members.map(memberKey), ...namedExtras.map(extraKey)];
       if (!keys.length) { showError('Your party is empty.'); return; }
 
-      // Every person needs an explicit choice for every event — an
-      // untouched row is not a decline, so nothing submits until each
-      // person has picked Attending or Not attending at each event.
-      const missing = [];
+      // Partial RSVPs are welcome: an event can be left completely blank
+      // and answered later (e.g. the wedding events now, the reception
+      // once plans settle). But an event that is started must be
+      // finished — everyone in the party needs an explicit choice at
+      // each answered event, since an untouched row is not a decline.
+      const answeredEvents = [];
+      const partialMissing = [];
       familyEvents.forEach(e => {
-        keys.forEach(k => {
-          if (!attendance[e.id] || !attendance[e.id][k]) {
-            const p = personLabel(k);
-            missing.push({ event: e, key: k, name: p ? p.name : k });
-          }
-        });
+        const chosen = keys.filter(k => attendance[e.id] && attendance[e.id][k]);
+        if (chosen.length === keys.length) answeredEvents.push(e);
+        else if (chosen.length > 0) {
+          keys.forEach(k => {
+            if (!attendance[e.id] || !attendance[e.id][k]) {
+              const p = personLabel(k);
+              partialMissing.push({ event: e, key: k, name: p ? p.name : k });
+            }
+          });
+        }
       });
-      if (missing.length) {
-        missingChoices = new Set(missing.map(m => m.event.id + '|' + m.key));
+      if (partialMissing.length) {
+        missingChoices = new Set(partialMissing.map(m => m.event.id + '|' + m.key));
         renderEvents();
-        const first = missing[0];
-        const more = missing.length - 1;
-        showError(`Please choose Attending or Not attending for everyone at every event — ${first.name} at ${displayTitle(first.event, currentGuestTags())} still needs a choice${more > 0 ? `, plus ${more} more choice${more === 1 ? '' : 's'}` : ''}. The rows that still need a choice are highlighted below.`);
+        const first = partialMissing[0];
+        const more = partialMissing.length - 1;
+        showError(`Please choose Attending or Not attending for everyone at ${displayTitle(first.event, currentGuestTags())} — ${first.name} still needs a choice${more > 0 ? `, plus ${more} more choice${more === 1 ? '' : 's'}` : ''}. Or tap "Answer later" on that event to leave it blank and answer it another time. The rows that still need a choice are highlighted below.`);
         return;
       }
+      if (!answeredEvents.length) {
+        showError('Please choose Attending or Not attending for at least one event. Events you are not sure about yet can be left blank and answered later.');
+        return;
+      }
+      const unansweredEvents = familyEvents.filter(e => !answeredEvents.includes(e));
 
       // Phone numbers: optional per person, but at least one per party is
       // required, and every number given must carry a country code —
@@ -1157,10 +1187,12 @@ function updateCountdown() {
       const wishes = document.getElementById('wishes').value.trim();
       const timestamp = new Date().toISOString();
 
-      // Per-event per-person records, written to Firestore — the only place
-      // RSVP data lives. Nothing is kept in local storage.
+      // Per-event per-person records for the answered events only,
+      // written to Firestore — the only place RSVP data lives. Nothing
+      // is kept in local storage. Events left blank write nothing, so
+      // they stay "awaiting" until the guest comes back for them.
       const newRecords = [];
-      familyEvents.forEach(e => {
+      answeredEvents.forEach(e => {
         keys.forEach(k => {
           const p = personLabel(k);
           const attending = attendance[e.id][k] === 'attending';
@@ -1182,16 +1214,23 @@ function updateCountdown() {
       if (typeof db !== 'undefined' && db !== null) {
         const col = db.collection('rsvps');
         const keep = new Set(newRecords.map(rsvpDocId));
+        // Only records for events covered by this submission are cleaned
+        // up: the answered events (a dropped plus-one, or duplicate docs
+        // written by older versions of this form) and any previously
+        // answered event the guest deliberately cleared with "Answer
+        // later". Records for events simply not submitted this time are
+        // never touched, so a partial RSVP can't wipe an earlier answer.
+        const cleanupEvents = new Set(answeredEvents.map(e => e.id));
+        previouslyAnsweredEvents.forEach(id => {
+          if (!answeredEvents.some(e => e.id === id)) cleanupEvents.add(id);
+        });
         try {
-          // Remove records from earlier submissions that this one no longer
-          // covers — a dropped plus-one, or duplicate docs written by older
-          // versions of this form (random document IDs). Best-effort only:
-          // the fixed IDs below make a miss harmless, since a re-submit
-          // overwrites the same documents instead of duplicating them.
           const snap = await col.where('family_code', '==', family.family_code).get();
           const stale = db.batch();
           let staleCount = 0;
-          snap.forEach(doc => { if (!keep.has(doc.id)) { stale.delete(doc.ref); staleCount++; } });
+          snap.forEach(doc => {
+            if (cleanupEvents.has(doc.data().event_id) && !keep.has(doc.id)) { stale.delete(doc.ref); staleCount++; }
+          });
           if (staleCount) await stale.commit();
         } catch (e) {}
         // One document per family + guest + event, written with set(), so
@@ -1199,6 +1238,15 @@ function updateCountdown() {
         const batch = db.batch();
         newRecords.forEach(r => { batch.set(col.doc(rsvpDocId(r)), r); });
         batch.commit().catch(() => {});
+      }
+      previouslyAnsweredEvents = new Set(answeredEvents.map(e => e.id));
+
+      const noteEl = document.getElementById('rsvp-success-note');
+      if (noteEl) {
+        const tags = currentGuestTags();
+        noteEl.innerHTML = unansweredEvents.length
+          ? `Your RSVP has been saved for ${answeredEvents.map(e => esc(displayTitle(e, tags))).join(', ')}.<br>You haven't answered for ${unansweredEvents.map(e => esc(displayTitle(e, tags))).join(', ')} yet — come back anytime to finish.`
+          : `Your RSVP has been saved.<br>We can't wait to celebrate with you!`;
       }
 
       document.getElementById('rsvp-body').style.display = 'none';
