@@ -512,7 +512,6 @@
       <div class="rsvp-bulk">
         <span class="rsvp-bulk-label">For every event:</span>
         <button class="btn-gold-outline" type="button" id="accept-all-btn" onclick="setAllAttendance('attending')">Accept all</button>
-        <button class="btn-gold-outline" type="button" id="maybe-all-btn" onclick="setAllAttendance('maybe')">Maybe all</button>
         <button class="btn-gold-outline" type="button" id="decline-all-btn" onclick="setAllAttendance('declining')">Decline all</button>
       </div>
 
@@ -903,7 +902,6 @@ function updateCountdown() {
             </div>
             <div class="quick-links">
               <button type="button" class="link-btn" data-val="attending" data-event="${esc(e.id)}">Everyone attending</button>
-              <button type="button" class="link-btn" data-val="maybe" data-event="${esc(e.id)}">Everyone maybe</button>
               <button type="button" class="link-btn" data-val="declining" data-event="${esc(e.id)}">Everyone declining</button>
             </div>
             ${rows || '<p class="limit-note">Add guests above to RSVP for them.</p>'}
@@ -932,7 +930,7 @@ function updateCountdown() {
       });
     }
 
-    // Accept all / Maybe all / Decline all: set the same explicit choice for every
+    // Accept all / Decline all: set the same explicit choice for every
     // person at every event, then re-render.
     function setAllAttendance(val) {
       partyKeys().forEach(k => {
