@@ -105,6 +105,7 @@
   background: var(--white); color: var(--taupe); font-family: var(--font-sans);
 }
 .rsvp-edit-toggle button.on-attending { background: var(--ink); border-color: var(--ink); color: var(--white); }
+.rsvp-edit-toggle button.on-maybe { background: var(--gold-dark); border-color: var(--gold-dark); color: var(--white); }
 .rsvp-edit-toggle button.on-declining { background: var(--taupe); border-color: var(--taupe); color: var(--white); }
 .rsvp-edit-error {
   display: none; background: #fbeeea; border: 1px solid #f0c9bd; color: #b3402e;
@@ -209,6 +210,7 @@
 @media (max-width: 640px) { .rsvp-name-list { columns: 1; } }
 .rsvp-name-list li { padding: 3px 0; break-inside: avoid; }
 .rsvp-name-list li .fam { color: var(--taupe); font-size: 0.78rem; }
+.rsvp-name-list li.maybe { color: #a86e00; }
 .rsvp-name-list li.declining { color: var(--taupe); text-decoration: line-through; }
 .rsvp-name-list li.pending { color: #a86e00; }
 .plusone-badge {
@@ -234,6 +236,7 @@
 /* Member first names under the family code on the By Family grid */
 .fam-names { display: block; font-size: 0.76rem; color: var(--dark-gray); font-weight: 400; margin-top: 2px; }
 .count-yes { color: #2e7d32; font-weight: 700; }
+.count-maybe { color: #a86e00; font-weight: 700; }
 .count-no { color: #999; font-weight: 700; }
 .count-pending { color: #a86e00; font-weight: 700; }
 
@@ -255,6 +258,7 @@
 .rsvp-grid tbody tr:hover td, .rsvp-grid tbody tr:hover th { background: #FBF8F0; }
 .rsvp-grid tbody tr.row-pending th, .rsvp-grid tbody tr.row-pending td { background: #FDF6E3; }
 .cell-yes { color: #2e7d32; font-weight: 700; }
+.cell-maybe { color: #a86e00; font-weight: 700; }
 .cell-no { color: #c44; font-weight: 700; }
 .cell-na { color: #ccc; }
 .cell-pending { color: #d89a00; font-weight: 700; letter-spacing: 2px; }
@@ -271,6 +275,7 @@
   border-radius: 999px; padding: 3px 10px; white-space: nowrap;
 }
 .status-badge.attending { background: #e6f4ea; color: #2e7d32; }
+.status-badge.maybe { background: #fdf0d5; color: #a86e00; }
 .status-badge.declining { background: #fbe9e7; color: #b3261e; }
 .status-badge.pending { background: #fdf0d5; color: #a86e00; }
 
