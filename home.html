@@ -686,11 +686,20 @@ function updateCountdown() {
       ...additional.filter(x => x.first.trim() && x.last.trim()).map(extraKey)
     ];
 
-    function showError(msg) {
+    // Keep the guest in the RSVP section: scroll the given element (error
+    // message, first missing row, confirmation) into view under the fixed
+    // nav instead of jumping to the top of the page / Home.
+    function scrollWithinRsvp(el) {
+      if (!el) return;
+      const y = el.getBoundingClientRect().top + window.scrollY - 64;
+      window.scrollTo({ top: Math.max(y, 0), behavior: 'smooth' });
+    }
+
+    function showError(msg, target) {
       const el = document.getElementById('form-error');
       el.textContent = msg;
       el.style.display = 'block';
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollWithinRsvp(target || el);
     }
 
     function initRsvp() {
@@ -991,7 +1000,7 @@ function updateCountdown() {
     function editRsvp() {
       document.getElementById('rsvp-success').style.display = 'none';
       document.getElementById('rsvp-body').style.display = 'block';
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollWithinRsvp(document.getElementById('rsvp-body'));
     }
 
     // Stable Firestore document ID for one RSVP record (family + guest +
@@ -1116,7 +1125,7 @@ function updateCountdown() {
       // validate named additional guests
       for (const x of additional) {
         const f = x.first.trim(), l = x.last.trim();
-        if ((f || l) && !(f && l)) { showError('Please give both a first and last name for each additional guest.'); return; }
+        if ((f || l) && !(f && l)) { showError('Please give both a first and last name for each additional guest.', document.getElementById('additional-card')); return; }
       }
       const namedExtras = additional.filter(x => x.first.trim() && x.last.trim());
       const keys = [...family.members.map(memberKey), ...namedExtras.map(extraKey)];
@@ -1139,7 +1148,8 @@ function updateCountdown() {
         renderEvents();
         const first = missing[0];
         const more = missing.length - 1;
-        showError(`Please choose Attending, Maybe, or Not attending for everyone at every event — ${first.name} at ${displayTitle(first.event, currentGuestTags())} still needs a choice${more > 0 ? `, plus ${more} more choice${more === 1 ? '' : 's'}` : ''}. The rows that still need a choice are highlighted below.`);
+        showError(`Please choose Attending, Maybe, or Not attending for everyone at every event — ${first.name} at ${displayTitle(first.event, currentGuestTags())} still needs a choice${more > 0 ? `, plus ${more} more choice${more === 1 ? '' : 's'}` : ''}. The rows that still need a choice are highlighted.`,
+          document.querySelector('#events-list .rsvp-choice.choice-missing'));
         return;
       }
 
@@ -1150,11 +1160,11 @@ function updateCountdown() {
       for (const k of keys) {
         const raw = (phones[k] || '').trim();
         if (raw && !normalizePhone(raw)) {
-          showError('Please check the phone numbers — each one must start with a country code: +1 (US), +91 (India), +65 (Singapore), or +44 (UK), followed by the full number.'); return;
+          showError('Please check the phone numbers — each one must start with a country code: +1 (US), +91 (India), +65 (Singapore), or +44 (UK), followed by the full number.', document.getElementById('phone-card')); return;
         }
       }
       if (!keys.some(k => normalizePhone(phones[k] || ''))) {
-        showError('Please add a phone number for at least one person in your party — we\'ll only use it to reach you on WhatsApp about the wedding.'); return;
+        showError('Please add a phone number for at least one person in your party — we\'ll only use it to reach you on WhatsApp about the wedding.', document.getElementById('phone-card')); return;
       }
 
       const dietary = document.getElementById('dietary-notes').value.trim();
@@ -1208,7 +1218,7 @@ function updateCountdown() {
       document.getElementById('rsvp-body').style.display = 'none';
       document.getElementById('rsvp-success').style.display = 'block';
       document.getElementById('edit-rsvp-wrap').style.display = rsvpEditable() ? '' : 'none';
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollWithinRsvp(document.getElementById('rsvp-success'));
     }
 
 /* Hero dates: show only the celebration(s) the guest is invited to.
