@@ -1271,8 +1271,9 @@ function applyTagSections() {
     usTab.parentNode.insertBefore(indiaTab, usTab);
   }
 
-  // registry is hidden for bride-side India guests not invited to the US reception
-  const hideRegistry = tags.includes('bride-side') && hasIndia && !hasUs;
+  // registry is only for guests invited to the US reception — hidden
+  // for everyone without the us-guest tag
+  const hideRegistry = !hasUs;
   const regSec = document.getElementById('registry');
   const regTab = document.getElementById('nav-registry');
   if (regSec) regSec.style.display = hideRegistry ? 'none' : '';
