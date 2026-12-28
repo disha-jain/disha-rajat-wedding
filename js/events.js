@@ -268,6 +268,9 @@ function eventsForTags(tags) {
     const eTags = (e.tags || []).map(t => String(t).toLowerCase());
     const eventSide = eTags.includes('bride-side') || eTags.includes('groom-side');
     if (eventSide && !guestSide) return false;
+    /* Side-specific events are India events: a US-only guest (us-guest
+       without india-guest) must not see them via their side tag alone. */
+    if (eventSide && !eTags.includes('us-guest') && set.has('us-guest') && !set.has('india-guest')) return false;
     const hiddenFor = (e.hideForTags || []).map(t => String(t).toLowerCase());
     if (hiddenFor.some(t => set.has(t))) return false;
     return eTags.some(t => set.has(t));
