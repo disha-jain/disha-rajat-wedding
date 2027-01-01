@@ -1625,26 +1625,31 @@
       }
     }
 
-    function exportRSVPDataCSV() {
+    async function exportRSVPDataCSV() {
+      // Fresh pull first: export must reflect Firestore, not a stale
+      // localStorage mirror.
+      await syncRsvpsFromCloud();
       const rsvps = getStoredRSVPs();
-      let csvContent = "data:text/csv;charset=utf-8,family_code,family_name,guest_name,guest_type,event_id,status,phone,dietary_notes\n";
-
-      if (rsvps.length === 0) {
-        // Default sample row if empty
-        csvContent += "FAM01,Khanna Family,Rajat Khanna,e7,attending,None\n";
-      } else {
-        rsvps.forEach(r => {
-          csvContent += `"${r.family_code}","${r.family_name}","${r.guest_name}","${r.guest_type||''}","${r.event_id}","${r.status}","${r.phone || ''}","${r.dietary_notes || ''}"\n`;
-        });
-      }
-
-      const encodedUri = encodeURI(csvContent);
+      const cell = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+      let csv = "family_code,family_name,guest_name,guest_type,event_id,status,phone,dietary_notes\n";
+      rsvps.forEach(r => {
+        csv += [r.family_code, r.family_name, r.guest_name, r.guest_type || '',
+                r.event_id, r.status, r.phone || '', r.dietary_notes || '']
+               .map(cell).join(',') + "\n";
+      });
+      // Blob download, NOT a data: URI. encodeURI leaves '#' intact,
+      // so a wishes note containing '#dayOne' truncated the export
+      // at that row (Jan 1, 2027: ~162 of 661 rows exported).
+      const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.setAttribute("href", encodedUri);
+      link.setAttribute("href", url);
       link.setAttribute("download", "wedding_rsvp_export.csv");
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setAdminStatus(`Exported ${rsvps.length} RSVP rows.`, false);
     }
   
     // --- Google Admin Auth (mirrors reference site) ---
