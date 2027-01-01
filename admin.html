@@ -84,6 +84,7 @@
       <input type="file" id="csv-file-input" class="admin-write-only" accept=".csv" onchange="handleAdminCSVUpload(event)">
       <br><br>
       <button class="btn-primary" onclick="exportRSVPDataCSV()">📥 Export RSVPs to CSV</button>
+      <button class="btn-primary" style="margin-left:10px;" onclick="exportNonRespondersCSV()">📥 Export Non-Responders to CSV</button>
       <button class="btn-danger-outline admin-write-only" style="margin-left:10px;" onclick="clearGuestDatabase()">🗑️ Clear Uploaded Guests</button>
       <div id="admin-status" style="margin-top: 15px; color: var(--gold-dark); font-weight: 500;"></div>
     </div>
@@ -1652,6 +1653,48 @@
       setAdminStatus(`Exported ${rsvps.length} RSVP rows.`, false);
     }
   
+
+    // Separate list: guests with no response for at least one event
+    // they're invited to (family combined tags, same visibility rules
+    // as the guest site). One row per guest, with missing events.
+    async function exportNonRespondersCSV() {
+      await syncGuestDatabaseFromCloud();
+      await syncRsvpsFromCloud();
+      const families = getStoredGuestList();
+      const rsvps = getStoredRSVPs();
+      const responded = new Set(rsvps.map(r =>
+        [r.family_code, String(r.guest_name || '').trim().toLowerCase(), r.event_id].join('|')));
+      const cell = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+      let csv = "family_code,family_name,guest_name,tags,phone,email,events_invited,events_missing\n";
+      let count = 0;
+      families.forEach(fam => {
+        const famTags = [...new Set((fam.members || []).flatMap(m => m.tags || []))];
+        const invited = (typeof eventsForTags === 'function'
+          ? eventsForTags(famTags) : []).filter(e => e.rsvp !== false);
+        (fam.members || []).forEach(m => {
+          const name = `${m.first_name || ''} ${m.last_name || ''}`.trim().replace(/\s+/g, ' ');
+          const missing = invited.filter(e => !responded.has(
+            [fam.family_code, name.toLowerCase(), e.id].join('|')));
+          if (!missing.length) return;
+          count++;
+          csv += [fam.family_code, fam.family_name, name,
+                  (m.tags || []).join(';'), m.phone || '', m.email || '',
+                  invited.map(e => e.id).join(';'),
+                  missing.map(e => e.id).join(';')].map(cell).join(',') + "\n";
+        });
+      });
+      const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", "wedding_non_responders.csv");
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setAdminStatus(`Exported ${count} non-responder rows.`, false);
+    }
+
     // --- Google Admin Auth (mirrors reference site) ---
     let adminUser = null;
     let adminReadOnly = false;
