@@ -127,7 +127,7 @@
       <div class="roster-controls">
         <input type="search" id="guest-search" placeholder="Search name, email, family, code, or tag\u2026" oninput="rosterQuery=this.value; renderRosterTable(getStoredGuestList())">
         <select id="roster-filter-place" aria-label="Filter by Jaipur or US" onchange="rosterPlace=this.value; renderRosterTable(getStoredGuestList())">
-          <option value="all">Jaipur + US</option>
+          <option value="all">All invitees</option>
           <option value="jaipur">Jaipur only</option>
           <option value="us">US only</option>
           <option value="both">Both Jaipur + US</option>
@@ -423,7 +423,7 @@
       return place === filter || place === 'both';
     }
     function placeFilterOptions() {
-      return `<option value="all"${rsvpTabFilters.place === 'all' ? ' selected' : ''}>Jaipur + US</option>
+      return `<option value="all"${rsvpTabFilters.place === 'all' ? ' selected' : ''}>All invitees</option>
             <option value="jaipur"${rsvpTabFilters.place === 'jaipur' ? ' selected' : ''}>Jaipur only</option>
             <option value="us"${rsvpTabFilters.place === 'us' ? ' selected' : ''}>US only</option>
             <option value="both"${rsvpTabFilters.place === 'both' ? ' selected' : ''}>Both Jaipur + US</option>`;
